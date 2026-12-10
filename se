@@ -27,6 +27,7 @@ local FlingTarget_Button = getgenv().FlingTarget_Button
 local BackpackTarget_Button = getgenv().BackpackTarget_Button
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local Plr = Players.LocalPlayer
 
 CreateToggle(FuckYourSelf_Button)
@@ -102,20 +103,58 @@ local function GetTargetPart(Char: Model?, UseHead: boolean?): BasePart?
 	return Char:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
 
-local function PlayDirectAnim(Char: Model?, AnimId: number | string?, Speed: number?): AnimationTrack?
+local function PlayDirectAnim(Char: Model?, AnimId: number | string?, Speed: number?, Looped: boolean?): AnimationTrack?
 	if not Char or not AnimId or tonumber(AnimId) == 0 then return nil end
 	local Animator = Char:FindFirstChildWhichIsA("Animator", true)
 	if not Animator then return nil end
 	local Anim = Instance.new("Animation")
 	Anim.AnimationId = "rbxassetid://" .. tostring(AnimId)
 	local Track = Animator:LoadAnimation(Anim)
-	Track:Play()
+	if Looped ~= nil then
+		Track.Looped = Looped
+	end
+	Track:Play(0.05)
 	if Speed then
 		pcall(function()
 			Track:AdjustSpeed(Speed)
 		end)
 	end
 	return Track
+end
+
+local function StandCharacterUp(Char: Model?, Root: BasePart?, Hum: Humanoid?, SavedParts: { [BasePart]: boolean }?)
+	if Hum and Hum.Parent then
+		Hum.PlatformStand = false
+		Hum.Sit = false
+		pcall(function()
+			Hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
+	end
+
+	if Char then
+		for _, Item in ipairs(Char:GetDescendants()) do
+			if Item:IsA("BasePart") then
+				Item.Massless = false
+				if SavedParts and SavedParts[Item] ~= nil then
+					Item.CanCollide = SavedParts[Item]
+				elseif Item.Name ~= "HumanoidRootPart" then
+					Item.CanCollide = true
+				end
+			end
+		end
+	end
+
+	if Root and Root.Parent then
+		local _, yRot, _ = Root.CFrame:ToEulerAnglesYXZ()
+		Root.CFrame = CFrame.new(Root.Position + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, yRot, 0)
+		Root.AssemblyAngularVelocity = Vector3.zero
+		Root.AssemblyLinearVelocity = Vector3.new(0, 6, 0)
+		task.delay(0.08, function()
+			if Root and Root.Parent then
+				Root.AssemblyLinearVelocity = Vector3.zero
+			end
+		end)
+	end
 end
 
 local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any, ToggleBtn: any, UseHead: boolean?, ReattachFn: (() -> ())?, AnimSpeed: number?)
@@ -139,28 +178,29 @@ local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any
 			local SelfHum = SelfChar:FindFirstChildWhichIsA("Humanoid")
 			if not SelfRoot or not SelfHum then return end
 
-			local ActiveTrack: AnimationTrack? = nil
-			local AnimThread: thread? = nil
-
-			if type(AnimAsset) == "function" then
-				AnimThread = task.spawn(function()
-					while ActiveLock and ActiveLock.Active do
-						pcall(AnimAsset, SelfChar, SelfHum)
-						task.wait(0.1)
-					end
-				end)
-			elseif AnimAsset and tonumber(AnimAsset) ~= 0 then
-				ActiveTrack = PlayDirectAnim(SelfChar, AnimAsset, AnimSpeed)
-			end
-
-			local Link = { Active = true }
-			local LoopConn = nil
-
+			local SavedCollide: { [BasePart]: boolean } = {}
 			for _, Item in pairs(SelfChar:GetDescendants()) do
 				if Item:IsA("BasePart") then
+					SavedCollide[Item] = Item.CanCollide
 					Item.CanCollide = false
 					Item.Massless = true
 				end
+			end
+
+			local ActiveTrack: AnimationTrack? = nil
+			local AnimThread: thread? = nil
+			local Link = { Active = true }
+			local LoopConn = nil
+
+			if type(AnimAsset) == "function" then
+				AnimThread = task.spawn(function()
+					while Link.Active do
+						pcall(AnimAsset, SelfChar, SelfHum)
+						task.wait(0.05)
+					end
+				end)
+			elseif AnimAsset and tonumber(AnimAsset) ~= 0 then
+				ActiveTrack = PlayDirectAnim(SelfChar, AnimAsset, AnimSpeed, true)
 			end
 
 			function Link:Destroy()
@@ -168,18 +208,11 @@ local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any
 				Link.Active = false
 				if LoopConn then LoopConn:Disconnect() end
 				if AnimThread then task.cancel(AnimThread) end
-				if ActiveTrack then ActiveTrack:Stop(); ActiveTrack:Destroy() end
+				if ActiveTrack then ActiveTrack:Stop(0.05); ActiveTrack:Destroy() end
 				pcall(StopAnim)
 
-				if SelfHum and SelfHum.Parent then
-					SelfHum.Sit = false
-					SelfHum.PlatformStand = false
-				end
-
-				if SelfRoot then
-					SelfRoot.AssemblyLinearVelocity = Vector3.zero
-					SelfRoot.AssemblyAngularVelocity = Vector3.zero
-				end
+				StandCharacterUp(SelfChar, SelfRoot, SelfHum, SavedCollide)
+				table.clear(SavedCollide)
 
 				workspace.FallenPartsDestroyHeight = BaseFPDH
 				if ActiveLock == Link then
@@ -187,7 +220,7 @@ local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any
 				end
 			end
 
-			LoopConn = game:GetService("RunService").Heartbeat:Connect(function()
+			LoopConn = RunService.Heartbeat:Connect(function()
 				if ToggleBtn and ToggleBtn.Ticket_Asset.ImageColor3 == Color3.fromRGB(255, 0, 0) then
 					Link:Destroy()
 					return
@@ -248,7 +281,7 @@ local function StopAllTracks(Char: Model?)
 	local Hum = Char and Char:FindFirstChildWhichIsA("Humanoid")
 	if Hum then
 		for _, Track in pairs(Hum:GetPlayingAnimationTracks()) do
-			Track:Stop()
+			Track:Stop(0.05)
 		end
 	end
 end
@@ -371,13 +404,13 @@ local function StartJerkOnTarget()
 			CurrentHum:ChangeState("GettingUp")
 			if not CurrentHum.Sit then CurrentHum.Sit = true end
 			if CurrentHum.RigType == Enum.HumanoidRigType.R6 then
-				local Track = PlayDirectAnim(Char, 72042024, 1)
+				local Track = PlayDirectAnim(Char, 72042024, 1, false)
 				task.wait(0.4)
-				if Track then Track:Stop(); Track:Destroy() end
+				if Track then Track:Stop(0.05); Track:Destroy() end
 			elseif CurrentHum.RigType == Enum.HumanoidRigType.R15 then
-				local Track = PlayDirectAnim(Char, 698251653, 0.4)
+				local Track = PlayDirectAnim(Char, 698251653, 0.4, false)
 				task.wait(0.16)
-				if Track then Track:Stop(); Track:Destroy() end
+				if Track then Track:Stop(0.05); Track:Destroy() end
 			end
 		end
 	end
@@ -453,12 +486,7 @@ local function StartAssSlap()
 	if Plr.Character and Plr.Character:FindFirstChildWhichIsA("Humanoid") then
 		Plr.Character:FindFirstChildWhichIsA("Humanoid").Sit = true
 	end
-	local AnimFn = function(Char: Model?)
-		local Track = PlayDirectAnim(Char, 16302968986, 1.4)
-		task.wait(1)
-		if Track then Track:Stop(); Track:Destroy() end
-	end
-	LockToPlayer({ TargetedPlayer }, Plr, CFrame.new(-2, -0.2, 1.7), AnimFn, AssSlapTarget_Button, false, StartAssSlap)
+	LockToPlayer({ TargetedPlayer }, Plr, CFrame.new(-2, -0.2, 1.7), 16302968986, AssSlapTarget_Button, false, StartAssSlap, 1.4)
 end
 
 local function AssSlapTarget_ButtonF()
@@ -531,3 +559,5 @@ local function SuckingIt_ButtonF()
 	end
 end
 SuckingIt_Button.MouseButton1Click:Connect(SuckingIt_ButtonF)
+
+print('hi')
