@@ -509,6 +509,16 @@ local function AssSlapTarget_ButtonF()
 	end
 
 	ResetOtherButtons(AssSlapTarget_Button)
+
+	task.spawn(function()
+        repeat
+            pcall(function()
+                PlayAnim("16302968986", 16, 1.4)
+            end)
+            task.wait(1)
+        until AssSlapTarget_Button.Ticket_Asset.ImageColor3 == Color3.fromRGB(255, 0, 0)
+    end)
+
 	StartAssSlap()
 end
 AssSlapTarget_Button.MouseButton1Click:Connect(AssSlapTarget_ButtonF)
