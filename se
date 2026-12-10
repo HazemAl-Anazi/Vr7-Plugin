@@ -102,7 +102,23 @@ local function GetTargetPart(Char: Model?, UseHead: boolean?): BasePart?
 	return Char:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
 
-local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any, ToggleBtn: any, UseHead: boolean?, ReattachFn: (() -> ())?)
+local function PlayDirectAnim(Char: Model?, AnimId: number | string?, Speed: number?): AnimationTrack?
+	if not Char or not AnimId or tonumber(AnimId) == 0 then return nil end
+	local Animator = Char:FindFirstChildWhichIsA("Animator", true)
+	if not Animator then return nil end
+	local Anim = Instance.new("Animation")
+	Anim.AnimationId = "rbxassetid://" .. tostring(AnimId)
+	local Track = Animator:LoadAnimation(Anim)
+	Track:Play()
+	if Speed then
+		pcall(function()
+			Track:AdjustSpeed(Speed)
+		end)
+	end
+	return Track
+end
+
+local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any, ToggleBtn: any, UseHead: boolean?, ReattachFn: (() -> ())?, AnimSpeed: number?)
 	if not Args[1] then return SendAlert("System VR7", "No player provided!") end
 
 	for _, Entry: string in next, MatchTarget(Args[1], Actor) do
@@ -123,24 +139,18 @@ local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any
 			local SelfHum = SelfChar:FindFirstChildWhichIsA("Humanoid")
 			if not SelfRoot or not SelfHum then return end
 
-			local ActiveTrack = nil
+			local ActiveTrack: AnimationTrack? = nil
 			local AnimThread: thread? = nil
 
 			if type(AnimAsset) == "function" then
 				AnimThread = task.spawn(function()
 					while ActiveLock and ActiveLock.Active do
-						pcall(AnimAsset, SelfHum)
+						pcall(AnimAsset, SelfChar, SelfHum)
 						task.wait(0.1)
 					end
 				end)
 			elseif AnimAsset and tonumber(AnimAsset) ~= 0 then
-				local Animator = SelfChar:FindFirstChildWhichIsA("Animator", true)
-				if Animator then
-					local AnimObj = Instance.new("Animation")
-					AnimObj.AnimationId = "rbxassetid://" .. tostring(AnimAsset)
-					ActiveTrack = Animator:LoadAnimation(AnimObj)
-					ActiveTrack:Play()
-				end
+				ActiveTrack = PlayDirectAnim(SelfChar, AnimAsset, AnimSpeed)
 			end
 
 			local Link = { Active = true }
@@ -288,21 +298,11 @@ FuckYourSelf_Button.MouseButton1Click:Connect(FuckYourSelf_ButtonF)
 local function StartBenxV1()
 	local Hum = Plr.Character and Plr.Character:FindFirstChildWhichIsA("Humanoid")
 	local Speed = tonumber(getgenv().ConfigData and getgenv().ConfigData.BangSpeed) or 1
+	local IsR15 = Hum and Hum.RigType.Name == "R15"
+	local AnimId = IsR15 and 5918726674 or 148840371
+	local FinalSpeed = IsR15 and Speed or (Speed + 1.7)
 	if Hum then
 		Hum.Sit = (game.PlaceId ~= 11379739543)
-	end
-	local AnimFn = function(CurrentHum: Humanoid?)
-		if CurrentHum and CurrentHum.Sit and game.PlaceId ~= 11379739543 then
-			if CurrentHum.RigType.Name == "R15" then
-				if not CheckAnim("5918726674") then
-					PlayAnim(5918726674, 0, Speed)
-				end
-			else
-				if not CheckAnim("148840371") then
-					PlayAnim(148840371, 0, Speed + 1.7)
-				end
-			end
-		end
 	end
 	local OffsetFn = function()
 		if game.PlaceId == 11379739543 then
@@ -311,7 +311,7 @@ local function StartBenxV1()
 		end
 		return CFrame.new(0, 0, 1)
 	end
-	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, AnimFn, BenxTarget_Button, false, StartBenxV1)
+	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, (game.PlaceId ~= 11379739543) and AnimId or 0, BenxTarget_Button, false, StartBenxV1, FinalSpeed)
 end
 
 local function BenxTarget_ButtonF()
@@ -366,16 +366,18 @@ end
 BenxTargetV2_Button.MouseButton1Click:Connect(BenxTargetV2_ButtonF)
 
 local function StartJerkOnTarget()
-	local AnimFn = function(CurrentHum: Humanoid?)
+	local AnimFn = function(Char: Model?, CurrentHum: Humanoid?)
 		if CurrentHum and CurrentHum.Health > 0 then
 			CurrentHum:ChangeState("GettingUp")
 			if not CurrentHum.Sit then CurrentHum.Sit = true end
 			if CurrentHum.RigType == Enum.HumanoidRigType.R6 then
-				PlayAnim(72042024, 0.675, 1, true)
+				local Track = PlayDirectAnim(Char, 72042024, 1)
 				task.wait(0.4)
+				if Track then Track:Stop(); Track:Destroy() end
 			elseif CurrentHum.RigType == Enum.HumanoidRigType.R15 then
-				PlayAnim(698251653, 0.6, 0.4, true)
+				local Track = PlayDirectAnim(Char, 698251653, 0.4)
 				task.wait(0.16)
+				if Track then Track:Stop(); Track:Destroy() end
 			end
 		end
 	end
@@ -451,9 +453,10 @@ local function StartAssSlap()
 	if Plr.Character and Plr.Character:FindFirstChildWhichIsA("Humanoid") then
 		Plr.Character:FindFirstChildWhichIsA("Humanoid").Sit = true
 	end
-	local AnimFn = function()
-		PlayAnim("16302968986", 16, 1.4)
+	local AnimFn = function(Char: Model?)
+		local Track = PlayDirectAnim(Char, 16302968986, 1.4)
 		task.wait(1)
+		if Track then Track:Stop(); Track:Destroy() end
 	end
 	LockToPlayer({ TargetedPlayer }, Plr, CFrame.new(-2, -0.2, 1.7), AnimFn, AssSlapTarget_Button, false, StartAssSlap)
 end
