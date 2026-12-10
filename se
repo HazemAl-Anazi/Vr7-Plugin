@@ -110,10 +110,9 @@ local function PlayDirectAnim(Char: Model?, AnimId: number | string?, Speed: num
 	local Anim = Instance.new("Animation")
 	Anim.AnimationId = "rbxassetid://" .. tostring(AnimId)
 	local Track = Animator:LoadAnimation(Anim)
-	if Looped ~= nil then
-		Track.Looped = Looped
-	end
-	Track:Play(0.05)
+	Track.Priority = Enum.AnimationPriority.Action
+	Track.Looped = (Looped ~= nil) and Looped or true
+	Track:Play()
 	if Speed then
 		pcall(function()
 			Track:AdjustSpeed(Speed)
@@ -157,7 +156,7 @@ local function StandCharacterUp(Char: Model?, Root: BasePart?, Hum: Humanoid?, S
 	end
 end
 
-local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any, ToggleBtn: any, UseHead: boolean?, ReattachFn: (() -> ())?, AnimSpeed: number?)
+local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any, ToggleBtn: any, UseHead: boolean?, ReattachFn: (() -> ())?, AnimSpeed: number?, ForceSit: boolean?)
 	if not Args[1] then return SendAlert("System VR7", "No player provided!") end
 
 	for _, Entry: string in next, MatchTarget(Args[1], Actor) do
@@ -177,6 +176,10 @@ local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any
 			local SelfRoot = SelfChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 			local SelfHum = SelfChar:FindFirstChildWhichIsA("Humanoid")
 			if not SelfRoot or not SelfHum then return end
+
+			if ForceSit == true then
+				SelfHum.Sit = true
+			end
 
 			local SavedCollide: { [BasePart]: boolean } = {}
 			for _, Item in pairs(SelfChar:GetDescendants()) do
@@ -208,7 +211,7 @@ local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any
 				Link.Active = false
 				if LoopConn then LoopConn:Disconnect() end
 				if AnimThread then task.cancel(AnimThread) end
-				if ActiveTrack then ActiveTrack:Stop(0.05); ActiveTrack:Destroy() end
+				if ActiveTrack then ActiveTrack:Stop(); ActiveTrack:Destroy() end
 				pcall(StopAnim)
 
 				StandCharacterUp(SelfChar, SelfRoot, SelfHum, SavedCollide)
@@ -248,6 +251,10 @@ local function LockToPlayer(Args, Actor: Player, OffsetOrFn: any, AnimAsset: any
 					return
 				end
 
+				if ForceSit == true and not SelfHum.Sit then
+					SelfHum.Sit = true
+				end
+
 				local TargetAnchor = GetTargetPart(TargetPlr.Character, UseHead)
 				if TargetAnchor then
 					local CurrentOffset = type(OffsetOrFn) == "function" and OffsetOrFn(TargetAnchor) or OffsetOrFn
@@ -281,16 +288,13 @@ local function StopAllTracks(Char: Model?)
 	local Hum = Char and Char:FindFirstChildWhichIsA("Humanoid")
 	if Hum then
 		for _, Track in pairs(Hum:GetPlayingAnimationTracks()) do
-			Track:Stop(0.05)
+			Track:Stop()
 		end
 	end
 end
 
 local function StartFuckYourSelf()
 	StopAllTracks(Plr.Character)
-	if Plr.Character and Plr.Character:FindFirstChildWhichIsA("Humanoid") then
-		Plr.Character:FindFirstChildWhichIsA("Humanoid").Sit = true
-	end
 	local PositionValue = -2
 	local Increment = 0.1
 	local OffsetFn = function(Anchor: BasePart)
@@ -302,7 +306,7 @@ local function StartFuckYourSelf()
 		end
 		return CF
 	end
-	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, 0, FuckYourSelf_Button, false, StartFuckYourSelf)
+	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, 0, FuckYourSelf_Button, false, StartFuckYourSelf, nil, true)
 end
 
 local function FuckYourSelf_ButtonF()
@@ -334,9 +338,6 @@ local function StartBenxV1()
 	local IsR15 = Hum and Hum.RigType.Name == "R15"
 	local AnimId = IsR15 and 5918726674 or 148840371
 	local FinalSpeed = IsR15 and Speed or (Speed + 1.7)
-	if Hum then
-		Hum.Sit = (game.PlaceId ~= 11379739543)
-	end
 	local OffsetFn = function()
 		if game.PlaceId == 11379739543 then
 			local Wave = math.sin(tick() * 20) * 0.6
@@ -344,7 +345,7 @@ local function StartBenxV1()
 		end
 		return CFrame.new(0, 0, 1)
 	end
-	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, (game.PlaceId ~= 11379739543) and AnimId or 0, BenxTarget_Button, false, StartBenxV1, FinalSpeed)
+	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, (game.PlaceId ~= 11379739543) and AnimId or 0, BenxTarget_Button, false, StartBenxV1, FinalSpeed, game.PlaceId ~= 11379739543)
 end
 
 local function BenxTarget_ButtonF()
@@ -376,7 +377,7 @@ local function StartBenxV2()
 		local Wave = math.sin(tick() * Speed * 8) * 1.2
 		return CFrame.new(0, 0, 2 + Wave)
 	end
-	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, 0, BenxTargetV2_Button, false, StartBenxV2)
+	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, 0, BenxTargetV2_Button, false, StartBenxV2, nil, false)
 end
 
 local function BenxTargetV2_ButtonF()
@@ -406,15 +407,15 @@ local function StartJerkOnTarget()
 			if CurrentHum.RigType == Enum.HumanoidRigType.R6 then
 				local Track = PlayDirectAnim(Char, 72042024, 1, false)
 				task.wait(0.4)
-				if Track then Track:Stop(0.05); Track:Destroy() end
+				if Track then Track:Stop(); Track:Destroy() end
 			elseif CurrentHum.RigType == Enum.HumanoidRigType.R15 then
 				local Track = PlayDirectAnim(Char, 698251653, 0.4, false)
 				task.wait(0.16)
-				if Track then Track:Stop(0.05); Track:Destroy() end
+				if Track then Track:Stop(); Track:Destroy() end
 			end
 		end
 	end
-	LockToPlayer({ TargetedPlayer }, Plr, CFrame.new(0, 1, -3) * CFrame.Angles(0, math.pi, 0), AnimFn, JerkOnTarget_Button, false, StartJerkOnTarget)
+	LockToPlayer({ TargetedPlayer }, Plr, CFrame.new(0, 1, -3) * CFrame.Angles(0, math.pi, 0), AnimFn, JerkOnTarget_Button, false, StartJerkOnTarget, nil, true)
 end
 
 local function JerkOnTarget_ButtonF()
@@ -442,9 +443,6 @@ JerkOnTarget_Button.MouseButton1Click:Connect(JerkOnTarget_ButtonF)
 
 local function StartHeadFuck()
 	StopAllTracks(Plr.Character)
-	if Plr.Character and Plr.Character:FindFirstChildWhichIsA("Humanoid") then
-		Plr.Character:FindFirstChildWhichIsA("Humanoid").Sit = true
-	end
 	local PositionValue = -2
 	local Increment = math.clamp(tonumber(getgenv().ConfigData and getgenv().ConfigData.SuckSpeed) or 0.3, 0.1, 0.6)
 	local OffsetFn = function()
@@ -455,7 +453,7 @@ local function StartHeadFuck()
 		end
 		return CF
 	end
-	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, 0, HeadFuck_Button, true, StartHeadFuck)
+	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, 0, HeadFuck_Button, true, StartHeadFuck, nil, true)
 end
 
 local function HeadFuck_ButtonF()
@@ -483,10 +481,7 @@ end
 HeadFuck_Button.MouseButton1Click:Connect(HeadFuck_ButtonF)
 
 local function StartAssSlap()
-	if Plr.Character and Plr.Character:FindFirstChildWhichIsA("Humanoid") then
-		Plr.Character:FindFirstChildWhichIsA("Humanoid").Sit = true
-	end
-	LockToPlayer({ TargetedPlayer }, Plr, CFrame.new(-2, -0.2, 1.7), 16302968986, AssSlapTarget_Button, false, StartAssSlap, 1.4)
+	LockToPlayer({ TargetedPlayer }, Plr, CFrame.new(-2, -0.2, 1.7), 16302968986, AssSlapTarget_Button, false, StartAssSlap, 1.4, true)
 end
 
 local function AssSlapTarget_ButtonF()
@@ -520,9 +515,6 @@ AssSlapTarget_Button.MouseButton1Click:Connect(AssSlapTarget_ButtonF)
 
 local function StartSuckingIt()
 	StopAllTracks(Plr.Character)
-	if Plr.Character and Plr.Character:FindFirstChildWhichIsA("Humanoid") then
-		Plr.Character:FindFirstChildWhichIsA("Humanoid").Sit = true
-	end
 	local PositionValue = -2
 	local Increment = math.clamp(tonumber(getgenv().ConfigData and getgenv().ConfigData.SuckSpeed) or 0.3, 0.1, 0.6)
 	local OffsetFn = function()
@@ -533,7 +525,7 @@ local function StartSuckingIt()
 		end
 		return CF
 	end
-	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, 0, SuckingIt_Button, false, StartSuckingIt)
+	LockToPlayer({ TargetedPlayer }, Plr, OffsetFn, 0, SuckingIt_Button, false, StartSuckingIt, nil, true)
 end
 
 local function SuckingIt_ButtonF()
@@ -559,5 +551,3 @@ local function SuckingIt_ButtonF()
 	end
 end
 SuckingIt_Button.MouseButton1Click:Connect(SuckingIt_ButtonF)
-
-print('hi')
