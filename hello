@@ -546,4 +546,13 @@ local function SuckingIt_ButtonF()
 end
 SuckingIt_Button.MouseButton1Click:Connect(SuckingIt_ButtonF)
 
+getgenv().TargetFunctions = getgenv().TargetFunctions or {}
+getgenv().TargetFunctions["FuckYourSelf_Button1"] = FuckYourSelf_ButtonF
+getgenv().TargetFunctions["JerkOnTarget_Button1"] = JerkOnTarget_ButtonF
+getgenv().TargetFunctions["BenxTarget_Button1"] = BenxTarget_ButtonF
+getgenv().TargetFunctions["BenxTargetV2_Button1"] = BenxTargetV2_ButtonF
+getgenv().TargetFunctions["AssSlapTarget_Button1"] = AssSlapTarget_ButtonF
+getgenv().TargetFunctions["HeadFuck_Button1"] = HeadFuck_ButtonF
+getgenv().TargetFunctions["SuckingIt_Button1"] = SuckingIt_ButtonF
+
 print("meow")
