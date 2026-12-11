@@ -1,0 +1,549 @@
+CreateNewButton("FuckYourSelf_Button", "بانق عكسي", getgenv().ButtonsContainer, 3)
+CreateNewButton("JerkOnTarget_Button", "سوها عليه", getgenv().ButtonsContainer, 4)
+CreateNewButton("BenxTarget_Button", "بانق V1", getgenv().ButtonsContainer, 5)
+CreateNewButton("BenxTargetV2_Button", "بانق V2", getgenv().ButtonsContainer, 6)
+CreateNewButton("AssSlapTarget_Button", "ضرب مؤخرة", getgenv().ButtonsContainer, 7)
+CreateNewButton("HeadFuck_Button", "يمص", getgenv().ButtonsContainer, 8)
+CreateNewButton("SuckingIt_Button", "تمص", getgenv().ButtonsContainer, 10)
+
+AddTagToButton(getgenv()["FuckYourSelf_Button"], "إضافة")
+AddTagToButton(getgenv()["JerkOnTarget_Button"], "إضافة")
+AddTagToButton(getgenv()["BenxTarget_Button"], "إضافة")
+AddTagToButton(getgenv()["BenxTargetV2_Button"], "إضافة")
+AddTagToButton(getgenv()["AssSlapTarget_Button"], "إضافة")
+AddTagToButton(getgenv()["HeadFuck_Button"], "إضافة")
+AddTagToButton(getgenv()["SuckingIt_Button"], "إضافة")
+
+local FuckYourSelf_Button = getgenv().FuckYourSelf_Button
+local JerkOnTarget_Button = getgenv().JerkOnTarget_Button
+local BenxTarget_Button = getgenv().BenxTarget_Button
+local BenxTargetV2_Button = getgenv().BenxTargetV2_Button
+local AssSlapTarget_Button = getgenv().AssSlapTarget_Button
+local HeadFuck_Button = getgenv().HeadFuck_Button
+local SuckingIt_Button = getgenv().SuckingIt_Button
+local FocusTarget_Button = getgenv().FocusTarget_Button
+local HeadsitTarget_Button = getgenv().HeadsitTarget_Button
+local FlingTarget_Button = getgenv().FlingTarget_Button
+local BackpackTarget_Button = getgenv().BackpackTarget_Button
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Plr = Players.LocalPlayer
+
+CreateToggle(FuckYourSelf_Button)
+CreateToggle(JerkOnTarget_Button)
+CreateToggle(BenxTarget_Button)
+CreateToggle(BenxTargetV2_Button)
+CreateToggle(AssSlapTarget_Button)
+CreateToggle(HeadFuck_Button)
+CreateToggle(SuckingIt_Button)
+
+local CurrentBind = nil
+local DefaultFloorLimit = workspace.FallenPartsDestroyHeight
+
+local function PushTip(TitleText, MsgText)
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = TitleText,
+			Text = MsgText,
+			Duration = 3,
+		})
+	end)
+end
+
+local function ClearOtherButtons(KeepBtn)
+	local ButtonsList = {
+		FuckYourSelf_Button,
+		JerkOnTarget_Button,
+		BenxTarget_Button,
+		BenxTargetV2_Button,
+		AssSlapTarget_Button,
+		HeadFuck_Button,
+		SuckingIt_Button,
+		FocusTarget_Button,
+		HeadsitTarget_Button,
+		FlingTarget_Button,
+		BackpackTarget_Button,
+	}
+	for _, Item in ipairs(ButtonsList) do
+		if Item and Item ~= KeepBtn and Item:FindFirstChild("Ticket_Asset") then
+			Item.Ticket_Asset.ImageColor3 = Color3.fromRGB(255, 0, 0)
+		end
+	end
+end
+
+local function Checking(NameInput, MePlr)
+	if not NameInput or NameInput == "" then return nil end
+	local Direct = Players:FindFirstChild(NameInput)
+	if Direct and Direct ~= MePlr then
+		return Direct
+	end
+	local LowerInput = string.lower(NameInput)
+	for _, P in ipairs(Players:GetPlayers()) do
+		if P ~= MePlr then
+			if string.find(string.lower(P.Name), LowerInput, 1, true)
+				or string.find(string.lower(P.DisplayName), LowerInput, 1, true) then
+				return P
+			end
+		end
+	end
+	return nil
+end
+
+local function PickBodyPart(CharModel, WantHead)
+	if not CharModel or not CharModel.Parent then return nil end
+	if WantHead then
+		local HeadPart = CharModel:FindFirstChild("Head")
+		if HeadPart and HeadPart.Parent then return HeadPart end
+	end
+	local HumObj = CharModel:FindFirstChildOfClass("Humanoid")
+	local TorsoPart = ((HumObj and HumObj.RigType == Enum.HumanoidRigType.R15)
+		and CharModel:FindFirstChild("UpperTorso")
+		or CharModel:FindFirstChild("Torso")
+		or CharModel:FindFirstChild("HumanoidRootPart"))
+	if TorsoPart and TorsoPart.Parent then
+		return TorsoPart
+	end
+	return CharModel:FindFirstChild("HumanoidRootPart")
+end
+
+local function RestoreStanding(CharModel, RootPart, HumObj, OldCollide)
+	if HumObj and HumObj.Parent then
+		HumObj.PlatformStand = false
+		HumObj.Sit = false
+		pcall(function()
+			HumObj:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
+	end
+
+	if CharModel then
+		for _, PartObj in ipairs(CharModel:GetDescendants()) do
+			if PartObj:IsA("BasePart") then
+				PartObj.Massless = false
+				if OldCollide and OldCollide[PartObj] ~= nil then
+					PartObj.CanCollide = OldCollide[PartObj]
+				elseif PartObj.Name ~= "HumanoidRootPart" then
+					PartObj.CanCollide = true
+				end
+			end
+		end
+	end
+
+	if RootPart and RootPart.Parent then
+		local _, YawAngle, _ = RootPart.CFrame:ToEulerAnglesYXZ()
+		RootPart.CFrame = CFrame.new(RootPart.Position + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, YawAngle, 0)
+		RootPart.AssemblyAngularVelocity = Vector3.zero
+		RootPart.AssemblyLinearVelocity = Vector3.new(0, 6, 0)
+		task.delay(0.08, function()
+			if RootPart and RootPart.Parent then
+				RootPart.AssemblyLinearVelocity = Vector3.zero
+			end
+		end)
+	end
+end
+
+local function AttachToTarget(TargetName, MePlr, OffsetData, AnimLoop, BtnRef, WantHead, OnSwitchTarget, NeedSit, NeedStand)
+	local EnemyPlr = Checking(TargetName, MePlr)
+	if not EnemyPlr then return end
+
+	if CurrentBind then CurrentBind:Destroy() end
+
+	local OldTargetName = TargetedPlayer
+
+	task.spawn(function()
+		workspace.FallenPartsDestroyHeight = 0 / 0
+
+		local MyChar = MePlr.Character
+		if not MyChar then return end
+
+		local MyRoot = MyChar:FindFirstChild("HumanoidRootPart")
+		local MyHum = MyChar:FindFirstChildWhichIsA("Humanoid")
+		if not MyRoot or not MyHum then return end
+
+		if NeedSit == true then
+			MyHum.Sit = true
+		end
+		if NeedStand == true then
+			MyHum.Sit = false
+			MyHum.PlatformStand = true
+		end
+
+		local SavedStates = {}
+		for _, PartObj in pairs(MyChar:GetDescendants()) do
+			if PartObj:IsA("BasePart") then
+				SavedStates[PartObj] = PartObj.CanCollide
+				PartObj.CanCollide = false
+				PartObj.Massless = true
+			end
+		end
+
+		local Session = { Running = true }
+		local StepConn = nil
+		local AnimTask = nil
+
+		if type(AnimLoop) == "function" then
+			AnimTask = task.spawn(function()
+				while Session.Running do
+					local SleepSec = 0.05
+					local Done, CustomSec = pcall(AnimLoop, MyChar, MyHum)
+					if Done and type(CustomSec) == "number" then
+						SleepSec = CustomSec
+					end
+					if not Session.Running then break end
+					task.wait(SleepSec)
+				end
+			end)
+		end
+
+		function Session:Destroy()
+			if not Session.Running then return end
+			Session.Running = false
+			if StepConn then StepConn:Disconnect() end
+			if AnimTask then task.cancel(AnimTask) end
+			pcall(StopAnim)
+
+			RestoreStanding(MyChar, MyRoot, MyHum, SavedStates)
+			table.clear(SavedStates)
+
+			workspace.FallenPartsDestroyHeight = DefaultFloorLimit
+			if CurrentBind == Session then
+				CurrentBind = nil
+			end
+		end
+
+		StepConn = RunService.Heartbeat:Connect(function()
+			if BtnRef and BtnRef.Ticket_Asset.ImageColor3 == Color3.fromRGB(255, 0, 0) then
+				Session:Destroy()
+				return
+			end
+
+			if TargetedPlayer ~= OldTargetName then
+				if TargetedPlayer and TargetedPlayer ~= "" then
+					Session:Destroy()
+					if OnSwitchTarget then
+						OnSwitchTarget()
+					end
+				else
+					Session:Destroy()
+				end
+				return
+			end
+
+			if not EnemyPlr.Parent then
+				Session:Destroy()
+				return
+			end
+
+			if not MyChar.Parent or not MyRoot.Parent or MyHum.Health <= 0 then
+				Session:Destroy()
+				return
+			end
+
+			if NeedSit == true and not MyHum.Sit then
+				MyHum.Sit = true
+			end
+			if NeedStand == true and not MyHum.PlatformStand then
+				MyHum.PlatformStand = true
+			end
+
+			local AnchorPart = PickBodyPart(EnemyPlr.Character, WantHead)
+			if AnchorPart then
+				local FinalShift = type(OffsetData) == "function" and OffsetData(AnchorPart) or OffsetData
+				MyRoot.CFrame = AnchorPart.CFrame * FinalShift
+				MyRoot.AssemblyLinearVelocity = Vector3.zero
+				MyRoot.AssemblyAngularVelocity = Vector3.zero
+
+				local SetHidden = sethiddenproperty or set_hidden_property or set_hidden_prop
+				if SetHidden then
+					pcall(function()
+						SetHidden(MyRoot, "PhysicsRepRootPart", AnchorPart)
+						SetHidden(MyRoot, "PhysicsRepRootRef", InstanceHandle.new(AnchorPart))
+					end)
+				end
+			else
+				MyRoot.AssemblyLinearVelocity = Vector3.zero
+				MyRoot.AssemblyAngularVelocity = Vector3.zero
+			end
+		end)
+
+		CurrentBind = Session
+	end)
+end
+
+local function StopCharTracks(CharModel)
+	local HumObj = CharModel and CharModel:FindFirstChildWhichIsA("Humanoid")
+	if HumObj then
+		for _, Trk in pairs(HumObj:GetPlayingAnimationTracks()) do
+			Trk:Stop()
+		end
+	end
+end
+
+local function RunFuckYourSelf()
+	StopCharTracks(Plr.Character)
+	local PosVal = -2
+	local StepVal = 0.1
+	local CalcShift = function(AnchorPart)
+		local YShift = (AnchorPart.Name == "Torso") and -0.75 or -1
+		local OutCF = CFrame.new(0, YShift, PosVal) * CFrame.Angles(math.rad(270), 0, 0)
+		PosVal = PosVal + StepVal
+		if PosVal >= -1 or PosVal <= -2 then
+			StepVal = -StepVal
+		end
+		return OutCF
+	end
+	AttachToTarget(TargetedPlayer, Plr, CalcShift, nil, FuckYourSelf_Button, false, RunFuckYourSelf, true, false)
+end
+
+local function FuckYourSelf_ButtonF()
+	if TargetedPlayer == nil or TargetedPlayer == "" then
+		PushTip("System VR7", "الرجاء تحديد لاعب أولاً لكي يعمل الزر!")
+		return
+	end
+
+	ChangeToggleColor(FuckYourSelf_Button)
+
+	if FuckYourSelf_Button.Ticket_Asset.ImageColor3 == Color3.fromRGB(0, 255, 0) then
+		if game.PlaceId == 11379739543 then
+			SendNotify("V R 7", "هاذ الماب محمي من هذه الاوامر", 3)
+			FuckYourSelf_Button.Ticket_Asset.ImageColor3 = Color3.fromRGB(255, 0, 0)
+			return
+		end
+		ClearOtherButtons(FuckYourSelf_Button)
+		RunFuckYourSelf()
+	else
+		if CurrentBind then CurrentBind:Destroy() end
+		workspace.FallenPartsDestroyHeight = DefaultFloorLimit
+	end
+end
+FuckYourSelf_Button.MouseButton1Click:Connect(FuckYourSelf_ButtonF)
+
+local function RunBenxV1()
+	local LoopAnim = function(_, HumObj)
+		if game.PlaceId ~= 11379739543 and HumObj and HumObj.Sit then
+			local Spd = tonumber(getgenv().ConfigData and getgenv().ConfigData.BangSpeed) or 1
+			if HumObj.RigType.Name == "R15" then
+				if not CheckAnim("5918726674") then
+					PlayAnim(5918726674, 0, Spd)
+				end
+			else
+				if not CheckAnim("148840371") then
+					PlayAnim(148840371, 0, Spd + 1.7)
+				end
+			end
+		end
+		return 0.05
+	end
+	local CalcShift = function()
+		if game.PlaceId == 11379739543 then
+			local WaveVal = math.sin(tick() * 20) * 0.6
+			return CFrame.new(0, 0, 2 + WaveVal)
+		end
+		return CFrame.new(0, 0, 1)
+	end
+	AttachToTarget(TargetedPlayer, Plr, CalcShift, LoopAnim, BenxTarget_Button, false, RunBenxV1, game.PlaceId ~= 11379739543, false)
+end
+
+local function BenxTarget_ButtonF()
+	if TargetedPlayer == nil or TargetedPlayer == "" then
+		PushTip("System VR7", "الرجاء تحديد لاعب أولاً لكي يعمل الزر!")
+		return
+	end
+
+	ChangeToggleColor(BenxTarget_Button)
+	if BenxTarget_Button.Ticket_Asset.ImageColor3 == Color3.fromRGB(0, 255, 0) then
+		ClearOtherButtons(BenxTarget_Button)
+		PushTip("System VR7", "يمكنك تغير سرعة البانق من الاعدادات في الواجهه")
+		RunBenxV1()
+	else
+		if CurrentBind then CurrentBind:Destroy() end
+		workspace.FallenPartsDestroyHeight = DefaultFloorLimit
+	end
+end
+BenxTarget_Button.MouseButton1Click:Connect(BenxTarget_ButtonF)
+
+local function RunBenxV2()
+	local CalcShift = function()
+		local Spd = tonumber(getgenv().ConfigData and getgenv().ConfigData.BangSpeed) or 2
+		local WaveVal = math.sin(tick() * Spd * 8) * 1.2
+		return CFrame.new(0, 0, 2 + WaveVal)
+	end
+	AttachToTarget(TargetedPlayer, Plr, CalcShift, nil, BenxTargetV2_Button, false, RunBenxV2, false, true)
+end
+
+local function BenxTargetV2_ButtonF()
+	if TargetedPlayer == nil or TargetedPlayer == "" then
+		PushTip("System VR7", "الرجاء تحديد لاعب أولاً لكي يعمل الزر!")
+		return
+	end
+
+	ChangeToggleColor(BenxTargetV2_Button)
+	if BenxTargetV2_Button.Ticket_Asset.ImageColor3 == Color3.fromRGB(0, 255, 0) then
+		ClearOtherButtons(BenxTargetV2_Button)
+		PushTip("System VR7", "يمكنك تغير سرعة البانق من الاعدادات في الواجهه")
+		PushTip("System VR7", "هذا النوع الثاني من البانق اذا كان يوجد حمايه في الماب")
+		RunBenxV2()
+	else
+		if CurrentBind then CurrentBind:Destroy() end
+		workspace.FallenPartsDestroyHeight = DefaultFloorLimit
+	end
+end
+BenxTargetV2_Button.MouseButton1Click:Connect(BenxTargetV2_ButtonF)
+
+local function RunJerkOnTarget()
+	local LoopAnim = function(_, HumObj)
+		if HumObj and HumObj.Health > 0 then
+			HumObj:ChangeState("GettingUp")
+			if not HumObj.Sit then HumObj.Sit = true end
+			if HumObj.RigType == Enum.HumanoidRigType.R6 then
+				PlayAnim(72042024, 0.675, 1, true)
+				return 0.4
+			elseif HumObj.RigType == Enum.HumanoidRigType.R15 then
+				PlayAnim(698251653, 0.6, 0.4, true)
+				return 0.16
+			end
+		end
+		return 0.05
+	end
+	AttachToTarget(TargetedPlayer, Plr, CFrame.new(0, 1, -3) * CFrame.Angles(0, math.pi, 0), LoopAnim, JerkOnTarget_Button, false, RunJerkOnTarget, true, false)
+end
+
+local function JerkOnTarget_ButtonF()
+	if TargetedPlayer == nil or TargetedPlayer == "" then
+		PushTip("System VR7", "الرجاء تحديد لاعب أولاً لكي يعمل الزر!")
+		return
+	end
+
+	ChangeToggleColor(JerkOnTarget_Button)
+	ClearOtherButtons(JerkOnTarget_Button)
+
+	if JerkOnTarget_Button.Ticket_Asset.ImageColor3 == Color3.fromRGB(0, 255, 0) then
+		if game.PlaceId == 11379739543 then
+			SendNotify("V R 7", "هاذ الماب محمي من هذه الاوامر", 3)
+			JerkOnTarget_Button.Ticket_Asset.ImageColor3 = Color3.fromRGB(255, 0, 0)
+			return
+		end
+		RunJerkOnTarget()
+	else
+		if CurrentBind then CurrentBind:Destroy() end
+		workspace.FallenPartsDestroyHeight = DefaultFloorLimit
+	end
+end
+JerkOnTarget_Button.MouseButton1Click:Connect(JerkOnTarget_ButtonF)
+
+local function RunHeadFuck()
+	StopCharTracks(Plr.Character)
+	local PosVal = -2
+	local StepVal = math.clamp(tonumber(getgenv().ConfigData and getgenv().ConfigData.SuckSpeed) or 0.3, 0.1, 0.6)
+	local CalcShift = function()
+		local OutCF = CFrame.new(0, 0.7, PosVal) * CFrame.Angles(0, math.rad(180), 0)
+		PosVal = PosVal + StepVal
+		if PosVal >= -1 or PosVal <= -2 then
+			StepVal = -StepVal
+		end
+		return OutCF
+	end
+	AttachToTarget(TargetedPlayer, Plr, CalcShift, nil, HeadFuck_Button, true, RunHeadFuck, true, false)
+end
+
+local function HeadFuck_ButtonF()
+	if TargetedPlayer == nil or TargetedPlayer == "" then
+		PushTip("System VR7", "الرجاء تحديد لاعب أولاً لكي يعمل الزر!")
+		return
+	end
+
+	ChangeToggleColor(HeadFuck_Button)
+	ClearOtherButtons(HeadFuck_Button)
+
+	if HeadFuck_Button.Ticket_Asset.ImageColor3 == Color3.fromRGB(0, 255, 0) then
+		if game.PlaceId == 11379739543 then
+			SendNotify("V R 7", "هاذ الماب محمي من هذه الاوامر", 3)
+			HeadFuck_Button.Ticket_Asset.ImageColor3 = Color3.fromRGB(255, 0, 0)
+			return
+		end
+		PushTip("System VR7", "يمكنك تغير سرعة المص من الاعدادات في الواجهه")
+		RunHeadFuck()
+	else
+		if CurrentBind then CurrentBind:Destroy() end
+		workspace.FallenPartsDestroyHeight = DefaultFloorLimit
+	end
+end
+HeadFuck_Button.MouseButton1Click:Connect(HeadFuck_ButtonF)
+
+local function RunAssSlap()
+	local LoopAnim = function()
+		PlayAnim("16302968986", 16, 1.4)
+		return 1
+	end
+	AttachToTarget(TargetedPlayer, Plr, CFrame.new(-2, -0.2, 1.7), LoopAnim, AssSlapTarget_Button, false, RunAssSlap, true, false)
+end
+
+local function AssSlapTarget_ButtonF()
+	if TargetedPlayer == nil or TargetedPlayer == "" then
+		PushTip("System VR7", "الرجاء تحديد لاعب أولاً لكي يعمل الزر!")
+		return
+	end
+
+	if Plr.Character and Plr.Character:FindFirstChildWhichIsA("Humanoid") and Plr.Character:FindFirstChildWhichIsA("Humanoid").RigType ~= Enum.HumanoidRigType.R15 then
+		SendNotify("System VR7", "يجب ان تكون R15", 7)
+		return
+	end
+
+	ChangeToggleColor(AssSlapTarget_Button)
+	if AssSlapTarget_Button.Ticket_Asset.ImageColor3 ~= Color3.fromRGB(0, 255, 0) then
+		if CurrentBind then CurrentBind:Destroy() end
+		workspace.FallenPartsDestroyHeight = DefaultFloorLimit
+		return
+	end
+
+	if game.PlaceId == 11379739543 then
+		SendNotify("V R 7", "هاذ الماب محمي من هذه الاوامر", 3)
+		AssSlapTarget_Button.Ticket_Asset.ImageColor3 = Color3.fromRGB(255, 0, 0)
+		return
+	end
+
+	ClearOtherButtons(AssSlapTarget_Button)
+	RunAssSlap()
+end
+AssSlapTarget_Button.MouseButton1Click:Connect(AssSlapTarget_ButtonF)
+
+local function RunSuckingIt()
+	StopCharTracks(Plr.Character)
+	local PosVal = -2
+	local StepVal = math.clamp(tonumber(getgenv().ConfigData and getgenv().ConfigData.SuckSpeed) or 0.3, 0.1, 0.6)
+	local CalcShift = function()
+		local OutCF = CFrame.new(0, -2.4, PosVal) * CFrame.Angles(0, math.rad(180), 0)
+		PosVal = PosVal + StepVal
+		if PosVal >= -1 or PosVal <= -2 then
+			StepVal = -StepVal
+		end
+		return OutCF
+	end
+	AttachToTarget(TargetedPlayer, Plr, CalcShift, nil, SuckingIt_Button, false, RunSuckingIt, true, false)
+end
+
+local function SuckingIt_ButtonF()
+	if TargetedPlayer == nil or TargetedPlayer == "" then
+		PushTip("System VR7", "الرجاء تحديد لاعب أولاً لكي يعمل الزر!")
+		return
+	end
+
+	ChangeToggleColor(SuckingIt_Button)
+	ClearOtherButtons(SuckingIt_Button)
+
+	if SuckingIt_Button.Ticket_Asset.ImageColor3 == Color3.fromRGB(0, 255, 0) then
+		if game.PlaceId == 11379739543 then
+			SendNotify("V R 7", "هاذ الماب محمي من هذه الاوامر", 3)
+			SuckingIt_Button.Ticket_Asset.ImageColor3 = Color3.fromRGB(255, 0, 0)
+			return
+		end
+		PushTip("System VR7", "يمكنك تغير سرعة المص من الاعدادات في الواجهه")
+		RunSuckingIt()
+	else
+		if CurrentBind then CurrentBind:Destroy() end
+		workspace.FallenPartsDestroyHeight = DefaultFloorLimit
+	end
+end
+SuckingIt_Button.MouseButton1Click:Connect(SuckingIt_ButtonF)
+
+print("meow")
