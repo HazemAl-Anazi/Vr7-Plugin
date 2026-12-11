@@ -142,7 +142,7 @@ local function RestoreStanding(CharModel, RootPart, HumObj, OldCollide)
 	end
 end
 
-local function AttachToTarget(TargetName, MePlr, OffsetData, AnimLoop, BtnRef, WantHead, OnSwitchTarget, NeedSit, NeedStand)
+local function AttachToTarget(TargetName, MePlr, OffsetData, AnimLoop, BtnRef, WantHead, OnRestart, NeedSit, NeedStand)
 	local EnemyPlr = Checking(TargetName, MePlr)
 	if not EnemyPlr then return end
 
@@ -160,111 +160,152 @@ local function AttachToTarget(TargetName, MePlr, OffsetData, AnimLoop, BtnRef, W
 		local MyHum = MyChar:FindFirstChildWhichIsA("Humanoid")
 		if not MyRoot or not MyHum then return end
 
-		if NeedSit == true then
-			MyHum.Sit = true
-		end
-		if NeedStand == true then
-			MyHum.Sit = false
-			MyHum.PlatformStand = true
-		end
-
-		local SavedStates = {}
-		for _, PartObj in pairs(MyChar:GetDescendants()) do
-			if PartObj:IsA("BasePart") then
-				SavedStates[PartObj] = PartObj.CanCollide
-				PartObj.CanCollide = false
-				PartObj.Massless = true
+		local function ApplyCharPhysics(CharObj, HumObj)
+			if NeedSit == true and HumObj then
+				HumObj.Sit = true
 			end
+			if NeedStand == true and HumObj then
+				HumObj.Sit = false
+				HumObj.PlatformStand = true
+			end
+
+			local CollideMap = {}
+			for _, PartObj in pairs(CharObj:GetDescendants()) do
+				if PartObj:IsA("BasePart") then
+					CollideMap[PartObj] = PartObj.CanCollide
+					PartObj.CanCollide = false
+					PartObj.Massless = true
+				end
+			end
+			return CollideMap
 		end
 
-		local Session = { Running = true }
+		local SavedStates = ApplyCharPhysics(MyChar, MyHum)
+
+		local Session = { Running = true, WaitingRespawn = false }
 		local StepConn = nil
 		local AnimTask = nil
+		local RespawnConn = nil
 
-		if type(AnimLoop) == "function" then
-			AnimTask = task.spawn(function()
-				while Session.Running do
-					local SleepSec = 0.05
-					local Done, CustomSec = pcall(AnimLoop, MyChar, MyHum)
-					if Done and type(CustomSec) == "number" then
-						SleepSec = CustomSec
-					end
-					if not Session.Running then break end
-					task.wait(SleepSec)
-				end
-			end)
-		end
-
-		function Session:Destroy()
+		local function StopSessionOnly(KeepToggle)
 			if not Session.Running then return end
 			Session.Running = false
-			if StepConn then StepConn:Disconnect() end
-			if AnimTask then task.cancel(AnimTask) end
+			if StepConn then StepConn:Disconnect(); StepConn = nil end
+			if AnimTask then task.cancel(AnimTask); AnimTask = nil end
 			pcall(StopAnim)
 
 			RestoreStanding(MyChar, MyRoot, MyHum, SavedStates)
 			table.clear(SavedStates)
 
-			workspace.FallenPartsDestroyHeight = DefaultFloorLimit
+			if not KeepToggle then
+				if RespawnConn then RespawnConn:Disconnect(); RespawnConn = nil end
+				workspace.FallenPartsDestroyHeight = DefaultFloorLimit
+			end
+
 			if CurrentBind == Session then
 				CurrentBind = nil
 			end
 		end
 
-		StepConn = RunService.Heartbeat:Connect(function()
-			if BtnRef and BtnRef.Ticket_Asset.ImageColor3 == Color3.fromRGB(255, 0, 0) then
-				Session:Destroy()
-				return
-			end
+		function Session:Destroy()
+			StopSessionOnly(false)
+		end
 
-			if TargetedPlayer ~= OldTargetName then
-				if TargetedPlayer and TargetedPlayer ~= "" then
+		local function StartAnimLoop()
+			if AnimTask then task.cancel(AnimTask); AnimTask = nil end
+			if type(AnimLoop) == "function" then
+				AnimTask = task.spawn(function()
+					while Session.Running do
+						local SleepSec = 0.05
+						local Done, CustomSec = pcall(AnimLoop, MyChar, MyHum)
+						if Done and type(CustomSec) == "number" then
+							SleepSec = CustomSec
+						end
+						if not Session.Running then break end
+						task.wait(SleepSec)
+					end
+				end)
+			end
+		end
+
+		local function BindHeartbeat()
+			if StepConn then StepConn:Disconnect(); StepConn = nil end
+			StepConn = RunService.Heartbeat:Connect(function()
+				if BtnRef and BtnRef.Ticket_Asset.ImageColor3 == Color3.fromRGB(255, 0, 0) then
 					Session:Destroy()
-					if OnSwitchTarget then
-						OnSwitchTarget()
+					return
+				end
+
+				if TargetedPlayer ~= OldTargetName then
+					if TargetedPlayer and TargetedPlayer ~= "" then
+						Session:Destroy()
+						if OnRestart then
+							OnRestart()
+						end
+					else
+						Session:Destroy()
+					end
+					return
+				end
+
+				if not EnemyPlr.Parent then
+					Session:Destroy()
+					return
+				end
+
+				if not MyChar.Parent or not MyRoot.Parent or MyHum.Health <= 0 then
+					Session.WaitingRespawn = true
+					StopSessionOnly(true)
+					return
+				end
+
+				if NeedSit == true and not MyHum.Sit then
+					MyHum.Sit = true
+				end
+				if NeedStand == true and not MyHum.PlatformStand then
+					MyHum.PlatformStand = true
+				end
+
+				local AnchorPart = PickBodyPart(EnemyPlr.Character, WantHead)
+				if AnchorPart then
+					local FinalShift = type(OffsetData) == "function" and OffsetData(AnchorPart) or OffsetData
+					MyRoot.CFrame = AnchorPart.CFrame * FinalShift
+					MyRoot.AssemblyLinearVelocity = Vector3.zero
+					MyRoot.AssemblyAngularVelocity = Vector3.zero
+
+					local SetHidden = sethiddenproperty or set_hidden_property or set_hidden_prop
+					if SetHidden then
+						pcall(function()
+							SetHidden(MyRoot, "PhysicsRepRootPart", AnchorPart)
+							SetHidden(MyRoot, "PhysicsRepRootRef", InstanceHandle.new(AnchorPart))
+						end)
 					end
 				else
-					Session:Destroy()
+					MyRoot.AssemblyLinearVelocity = Vector3.zero
+					MyRoot.AssemblyAngularVelocity = Vector3.zero
 				end
-				return
-			end
+			end)
+		end
 
-			if not EnemyPlr.Parent then
-				Session:Destroy()
-				return
-			end
-
-			if not MyChar.Parent or not MyRoot.Parent or MyHum.Health <= 0 then
-				Session:Destroy()
-				return
-			end
-
-			if NeedSit == true and not MyHum.Sit then
-				MyHum.Sit = true
-			end
-			if NeedStand == true and not MyHum.PlatformStand then
-				MyHum.PlatformStand = true
-			end
-
-			local AnchorPart = PickBodyPart(EnemyPlr.Character, WantHead)
-			if AnchorPart then
-				local FinalShift = type(OffsetData) == "function" and OffsetData(AnchorPart) or OffsetData
-				MyRoot.CFrame = AnchorPart.CFrame * FinalShift
-				MyRoot.AssemblyLinearVelocity = Vector3.zero
-				MyRoot.AssemblyAngularVelocity = Vector3.zero
-
-				local SetHidden = sethiddenproperty or set_hidden_property or set_hidden_prop
-				if SetHidden then
-					pcall(function()
-						SetHidden(MyRoot, "PhysicsRepRootPart", AnchorPart)
-						SetHidden(MyRoot, "PhysicsRepRootRef", InstanceHandle.new(AnchorPart))
-					end)
+		RespawnConn = MePlr.CharacterAdded:Connect(function(NewChar)
+			if Session.WaitingRespawn and BtnRef and BtnRef:FindFirstChild("Ticket_Asset") and BtnRef.Ticket_Asset.ImageColor3 == Color3.fromRGB(0, 255, 0) then
+				Session.WaitingRespawn = false
+				local NewRoot = NewChar:WaitForChild("HumanoidRootPart", 10)
+				local NewHum = NewChar:FindFirstChildWhichIsA("Humanoid") or NewChar:WaitForChild("Humanoid", 10)
+				if NewRoot and NewHum and TargetedPlayer and TargetedPlayer ~= "" then
+					MyChar = NewChar
+					MyRoot = NewRoot
+					MyHum = NewHum
+					SavedStates = ApplyCharPhysics(MyChar, MyHum)
+					Session.Running = true
+					StartAnimLoop()
+					BindHeartbeat()
 				end
-			else
-				MyRoot.AssemblyLinearVelocity = Vector3.zero
-				MyRoot.AssemblyAngularVelocity = Vector3.zero
 			end
 		end)
+
+		StartAnimLoop()
+		BindHeartbeat()
 
 		CurrentBind = Session
 	end)
